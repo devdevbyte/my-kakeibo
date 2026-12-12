@@ -4101,66 +4101,97 @@
       const file = event.target.files[0];
       if (!file) return;
 
-      setAiLoading(true, "Zaim CSVを取り込み中...", "大項目・中項目を解析しています");
+      setAiLoading(true, "Zaim CSVを取り込み中...", "文字コード・16列フォーマットを解析しています");
 
       try {
         const text = await readCSVFileWithEncoding(file);
         const rows = parseCSV(text);
         if (rows.length < 2) throw new Error("データが空か無効なCSVです");
 
-        const header = rows[0].map(h => h.trim().replace(/^"|"$/g, ''));
-        const dateIdx = header.findIndex(h => h.includes("日付") || h.toLowerCase() === "date");
-        const methodIdx = header.findIndex(h => h.includes("方法") || h.includes("種別") || h.toLowerCase() === "type");
-        const catIdx = header.findIndex(h => h === "カテゴリ" || h.includes("カテゴリ"));
-        const subCatIdx = header.findIndex(h => h === "内訳" || h.includes("ジャンル") || h.includes("サブカテゴリ"));
-        const itemIdx = header.findIndex(h => h.includes("品名") || h.includes("商品") || (subCatIdx === -1 && h.includes("内訳")));
-        const storeIdx = header.findIndex(h => h.includes("お店") || h.includes("店舗") || h.includes("店名"));
-        const payIdx = header.findIndex(h => h.includes("支払元") || h.includes("口座") || h.includes("出金元"));
-        const expIdx = header.findIndex(h => h.includes("支出") || h.includes("出金"));
-        const incIdx = header.findIndex(h => h.includes("収入") || h.includes("入金"));
-        const memoIdx = header.findIndex(h => h.includes("メモ") || h.includes("備考"));
+        const header = rows[0].map(h => h.trim().replace(/^\uFEFF/, '').replace(/^"|"$/g, ''));
+        const dateIdx = header.findIndex(h => h === "日付" || h.includes("日付") || h.toLowerCase() === "date");
+        const methodIdx = header.findIndex(h => h === "方法" || h.includes("方法") || h.includes("種別"));
+        const catIdx = header.findIndex(h => h === "カテゴリ");
+        const subCatIdx = header.findIndex(h => h === "カテゴリの内訳" || h === "内訳" || h.includes("内訳"));
+        const payIdx = header.findIndex(h => h === "支払元" || h.includes("支払元"));
+        const depositIdx = header.findIndex(h => h === "入金先" || h.includes("入金先"));
+        const itemIdx = header.findIndex(h => h === "品目" || h.includes("品目") || h.includes("品名"));
+        const memoIdx = header.findIndex(h => h === "メモ" || h.includes("メモ") || h.includes("備考"));
+        const storeIdx = header.findIndex(h => h === "お店" || h.includes("お店") || h.includes("店名"));
+        const incIdx = header.findIndex(h => h === "収入" || h.includes("収入"));
+        const expIdx = header.findIndex(h => h === "支出" || h.includes("支出"));
+        const transferIdx = header.findIndex(h => h === "振替" || h.includes("振替"));
+        const balanceIdx = header.findIndex(h => h === "残高調整");
+        const scopeIdx = header.findIndex(h => h === "集計の設定" || h.includes("集計"));
 
-        if (dateIdx === -1) throw new Error("日付列が見つかりません。ZaimのCSVか確認してください");
+        if (dateIdx === -1) {
+          throw new Error("「日付」列が見つかりません。ZaimのCSVファイルか確認してください");
+        }
+
+        const cleanZaimVal = (val) => {
+          const s = (val || "").trim();
+          return (s === "-" || s === "－") ? "" : s;
+        };
 
         let importedCount = 0;
         const newRecords = [];
+        const baseTimestamp = Date.now();
 
         for (let i = 1; i < rows.length; i++) {
           const row = rows[i];
-          if (!row || row.length <= dateIdx || !row[dateIdx].trim()) continue;
+          if (!row || row.length <= dateIdx || !row[dateIdx] || !row[dateIdx].trim()) continue;
 
           const rawDate = normalizeReceiptDate(row[dateIdx], false);
-          const rawMethod = methodIdx !== -1 ? (row[methodIdx] || "").trim() : "";
+          const rawMethod = methodIdx !== -1 ? (row[methodIdx] || "").trim().toLowerCase() : "";
           const expVal = expIdx !== -1 ? safeParseInt(row[expIdx]) : 0;
           const incVal = incIdx !== -1 ? safeParseInt(row[incIdx]) : 0;
+          const trfVal = transferIdx !== -1 ? safeParseInt(row[transferIdx]) : 0;
+          const balVal = balanceIdx !== -1 ? safeParseInt(row[balanceIdx]) : 0;
 
           let type = "expense";
-          let amount = expVal;
-          if (incVal > 0 || rawMethod.includes("収入") || rawMethod.toLowerCase() === "income") {
+          let amount = 0;
+          let isTransferOrBalance = false;
+
+          if (rawMethod === "transfer" || rawMethod.includes("振替") || trfVal > 0) {
+            type = "expense";
+            amount = trfVal || expVal || incVal;
+            isTransferOrBalance = true;
+          } else if (rawMethod === "balance" || rawMethod.includes("残高調整") || balVal !== 0) {
+            type = balVal >= 0 ? "income" : "expense";
+            amount = Math.abs(balVal) || expVal || incVal;
+            isTransferOrBalance = true;
+          } else if (rawMethod === "income" || rawMethod.includes("収入") || (incVal > 0 && expVal === 0)) {
             type = "income";
             amount = incVal > 0 ? incVal : expVal;
-          } else if (rawMethod.includes("振替") || rawMethod.toLowerCase() === "transfer") {
+          } else {
             type = "expense";
-            amount = expVal || incVal;
+            amount = expVal > 0 ? expVal : incVal;
           }
+
           if (amount === 0) continue;
 
-          const rawCat = catIdx !== -1 ? (row[catIdx] || "").trim() : "";
-          const rawSubCat = subCatIdx !== -1 ? (row[subCatIdx] || "").trim() : "";
-          const rawItem = itemIdx !== -1 ? (row[itemIdx] || "").trim() : "";
-          const rawStore = storeIdx !== -1 ? (row[storeIdx] || "").trim() : "";
-          const rawPay = payIdx !== -1 ? (row[payIdx] || "").trim() : "";
-          const rawMemo = memoIdx !== -1 ? (row[memoIdx] || "").trim() : "";
+          const rawCat = catIdx !== -1 ? cleanZaimVal(row[catIdx]) : "";
+          const rawSubCat = subCatIdx !== -1 ? cleanZaimVal(row[subCatIdx]) : "";
+          const rawPay = payIdx !== -1 ? cleanZaimVal(row[payIdx]) : "";
+          const rawDeposit = depositIdx !== -1 ? cleanZaimVal(row[depositIdx]) : "";
+          const rawItem = itemIdx !== -1 ? cleanZaimVal(row[itemIdx]) : "";
+          const rawMemo = memoIdx !== -1 ? cleanZaimVal(row[memoIdx]) : "";
+          const rawStore = storeIdx !== -1 ? cleanZaimVal(row[storeIdx]) : "";
+          const rawScope = scopeIdx !== -1 ? cleanZaimVal(row[scopeIdx]) : "";
 
           const pool = categories[type] || [];
-          let parent = pool.find(c => c.name === rawCat || rawCat.includes(c.name) || c.name.includes(rawCat));
+          const targetCatName = isTransferOrBalance
+            ? (rawCat || "振替・残高調整")
+            : (rawCat || (type === "expense" ? "その他支出" : "その他収入"));
+
+          let parent = pool.find(c => c.name === targetCatName);
           if (!parent) {
-            const newId = "custom_" + Date.now().toString(36) + "_" + i;
+            const newId = "custom_" + baseTimestamp.toString(36) + "_" + i;
             parent = {
               id: newId,
-              name: rawCat || (type === "expense" ? "その他支出" : "その他収入"),
-              icon: "fa-tag",
-              color: "bg-teal-100 text-teal-600",
+              name: targetCatName,
+              icon: isTransferOrBalance ? "fa-right-left" : "fa-tag",
+              color: isTransferOrBalance ? "bg-slate-100 text-slate-600" : "bg-teal-100 text-teal-600",
               subCategories: [{ id: newId + "_sub", name: rawSubCat || "その他" }]
             };
             pool.push(parent);
@@ -4168,42 +4199,50 @@
 
           let subId = parent.subCategories?.[0]?.id || "";
           if (rawSubCat) {
-            let matchedSub = parent.subCategories.find(s => s.name === rawSubCat || rawSubCat.includes(s.name) || s.name.includes(rawSubCat));
+            let matchedSub = parent.subCategories.find(s => s.name === rawSubCat);
             if (!matchedSub) {
-              matchedSub = { id: parent.id + "_sub_" + Date.now().toString(36) + "_" + i, name: rawSubCat };
+              matchedSub = { id: parent.id + "_sub_" + baseTimestamp.toString(36) + "_" + i, name: rawSubCat };
               parent.subCategories.push(matchedSub);
             }
             subId = matchedSub.id;
           }
 
+          const accountName = (type === "income" ? (rawDeposit || rawPay) : (rawPay || rawDeposit));
           let payId = "cash";
-          if (rawPay) {
-            let matchedPay = paymentMethods.find(p => p.name === rawPay);
+          if (accountName) {
+            let matchedPay = paymentMethods.find(p => p.name === accountName);
             if (!matchedPay) {
-              payId = "pm_" + Date.now().toString(36) + "_" + Math.random().toString(36).substring(2, 4);
-              paymentMethods.push({ id: payId, name: rawPay });
+              payId = "pm_" + baseTimestamp.toString(36) + "_" + Math.random().toString(36).substring(2, 5);
+              paymentMethods.push({ id: payId, name: accountName });
             } else {
               payId = matchedPay.id;
             }
           }
 
-          const isTransfer = rawMethod.includes("振替");
-          const inclusionScope = isTransfer ? "excluded" : "always";
+          let inclusionScope = "always";
+          if (isTransferOrBalance || rawScope.includes("含めない") || rawScope.includes("除外")) {
+            inclusionScope = "excluded";
+          } else if (rawScope.includes("年別")) {
+            inclusionScope = "yearly_only";
+          }
+
+          const displayStore = rawStore || rawItem || rawSubCat || targetCatName;
+          const displayItemName = rawItem || rawSubCat || displayStore;
 
           const rec = {
-            id: "zaim_" + Date.now() + "_" + i,
+            id: "zaim_" + baseTimestamp + "_" + i,
             date: rawDate,
             type: type,
-            store: rawStore || (type === "expense" ? "Zaim支出" : "Zaim収入"),
+            store: displayStore,
             phone: "",
             paymentMethod: payId,
-            tags: isTransfer ? ["#振替"] : [],
+            tags: isTransferOrBalance ? ["#振替"] : [],
             inclusionScope: inclusionScope,
-            memo: rawMemo,
+            memo: (isTransferOrBalance && rawPay && rawDeposit) ? `${rawPay} → ${rawDeposit} ${rawMemo}`.trim() : rawMemo,
             totalAmount: amount,
             items: [{
               id: "it_1",
-              name: rawItem || rawSubCat || rawStore || (type === "expense" ? "支出" : "収入"),
+              name: displayItemName,
               price: amount,
               categoryId: parent.id,
               subCategoryId: subId
@@ -4215,7 +4254,12 @@
           importedCount++;
         }
 
+        if (importedCount === 0) {
+          throw new Error("取り込み可能な有効データ（金額が0円以外の行）が見つかりませんでした");
+        }
+
         records = newRecords.concat(records);
+        records.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         saveAllStorage();
         updateTagFilterDropdown();
         populateSearchCategoryDropdowns();
@@ -4223,9 +4267,11 @@
         renderPaymentMethodDropdowns();
         renderPaymentMethodBadges();
         showToast(`Zaimから ${importedCount} 件の明細を取り込みました！`);
+        switchTab("history");
 
       } catch (err) {
         console.error(err);
+        alert(`Zaim CSV取り込みエラー:\n${err.message}`);
         showToast(`取り込み失敗: ${err.message}`, true);
       } finally {
         setAiLoading(false);
@@ -4238,7 +4284,7 @@
         const reader = new FileReader();
         reader.onload = (e) => {
           const text = e.target.result;
-          if (text.includes("日付") || text.includes("Date") || text.includes("date")) {
+          if (text.includes("日付") || text.includes("カテゴリ") || text.includes("支出")) {
             resolve(text);
           } else {
             const utfReader = new FileReader();
@@ -4248,7 +4294,7 @@
           }
         };
         reader.onerror = reject;
-        reader.readAsText(file, "Shift_JIS");
+        reader.readAsText(file, "windows-31j");
       });
     }
 
