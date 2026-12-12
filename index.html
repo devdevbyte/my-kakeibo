@@ -1278,8 +1278,8 @@
       return null;
     }
 
-    const DB_NAME = "KakeiboPhotoDB";
-    const DB_VERSION = 1;
+ const DB_NAME = "KakeiboPhotoDB";
+    const DB_VERSION = 2;
 
     function openPhotoDB() {
       return new Promise((resolve, reject) => {
@@ -1289,10 +1289,42 @@
           if (!db.objectStoreNames.contains("photos")) {
             db.createObjectStore("photos", { keyPath: "id" });
           }
+          if (!db.objectStoreNames.contains("appdata")) {
+            db.createObjectStore("appdata", { keyPath: "key" });
+          }
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
+    }
+
+    async function saveRecordsToDB(recs) {
+      try {
+        const db = await openPhotoDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("appdata", "readwrite");
+          tx.objectStore("appdata").put({ key: "kakeibo_records", data: recs });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (err) {
+        console.error("明細データのIndexedDB保存失敗:", err);
+      }
+    }
+
+    async function loadRecordsFromDB() {
+      try {
+        const db = await openPhotoDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction("appdata", "readonly");
+          const req = tx.objectStore("appdata").get("kakeibo_records");
+          req.onsuccess = () => resolve(req.result && Array.isArray(req.result.data) ? req.result.data : null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (err) {
+        console.warn("IndexedDB読込エラー:", err);
+        return null;
+      }
     }
 
     async function savePhotoToDB(id, dataUrl) {
@@ -1321,20 +1353,79 @@
       }
     }
 
-    window.addEventListener("DOMContentLoaded", () => {
+    function repairRecordsList(list) {
+      let repaired = false;
+      list.forEach(r => {
+        const isZaim = String(r.id || "").startsWith("zaim_");
+        const fixedDate = normalizeReceiptDate(r.date, !isZaim);
+        if (r.date !== fixedDate) { r.date = fixedDate; repaired = true; }
+        const numTotal = safeParseInt(r.totalAmount);
+        if (numTotal <= 0 && Array.isArray(r.items) && r.items.length > 0) {
+          r.totalAmount = r.items.reduce((acc, it) => acc + safeParseInt(it.price), 0);
+          repaired = true;
+        } else {
+          r.totalAmount = numTotal;
+        }
+        if (Array.isArray(r.items)) {
+          r.items.forEach(it => {
+            if (!it.subCategoryId) {
+              const parent = getCategoryObj(it.categoryId, r.type);
+              it.subCategoryId = parent?.subCategories?.[0]?.id || "sub_other";
+              repaired = true;
+            }
+          });
+        }
+      });
+      return repaired;
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
       loadStorageData();
       initFormDefaults();
-      renderDashboard();
       renderPaymentMethodDropdowns();
-      updateTagFilterDropdown();
-      populateSearchCategoryDropdowns();
       renderSimpleCategoryGrid();
       renderSettingsTab();
+
+      // IndexedDBから大容量の明細を読み込み（既存localStorageデータがあれば自動移行）
+      const dbRecords = await loadRecordsFromDB();
+      const legacyRaw = localStorage.getItem("kakeibo_records");
+      let legacyRecords = [];
+      if (legacyRaw) {
+        try { legacyRecords = JSON.parse(legacyRaw) || []; } catch {}
+      }
+
+      if (dbRecords && dbRecords.length > 0) {
+        records = dbRecords;
+        if (legacyRecords.length > 0) {
+          const existingIds = new Set(records.map(r => r.id));
+          const merged = legacyRecords.filter(r => !existingIds.has(r.id));
+          if (merged.length > 0) records = merged.concat(records);
+          await saveRecordsToDB(records);
+        }
+      } else if (legacyRecords.length > 0) {
+        records = legacyRecords;
+        await saveRecordsToDB(records);
+      } else {
+        records = [];
+      }
+
+      if (legacyRaw) {
+        localStorage.removeItem("kakeibo_records");
+      }
+
+      if (repairRecordsList(records)) {
+        await saveRecordsToDB(records);
+      }
+
+      renderDashboard();
+      updateTagFilterDropdown();
+      populateSearchCategoryDropdowns();
+      if (currentTab === "history") renderHistoryList();
+      if (currentTab === "analytics") renderAnalytics();
     });
 
     function loadStorageData() {
       try {
-        records = JSON.parse(localStorage.getItem("kakeibo_records") || "[]");
         categories = JSON.parse(localStorage.getItem("kakeibo_categories") || "null");
         paymentMethods = JSON.parse(localStorage.getItem("kakeibo_payment_methods") || "null") || JSON.parse(JSON.stringify(DEFAULT_PAYMENT_METHODS));
         fixedExpenses = JSON.parse(localStorage.getItem("kakeibo_fixed_expenses") || "[]");
@@ -1353,32 +1444,6 @@
             });
           });
         }
-
-        let repaired = false;
-        records.forEach(r => {
-          const isZaim = String(r.id || "").startsWith("zaim_");
-          const fixedDate = normalizeReceiptDate(r.date, !isZaim);
-          if (r.date !== fixedDate) { r.date = fixedDate; repaired = true; }
-          const numTotal = safeParseInt(r.totalAmount);
-          if (numTotal <= 0 && Array.isArray(r.items) && r.items.length > 0) {
-            r.totalAmount = r.items.reduce((acc, it) => acc + safeParseInt(it.price), 0);
-            repaired = true;
-          } else {
-            r.totalAmount = numTotal;
-          }
-          if (Array.isArray(r.items)) {
-            r.items.forEach(it => {
-              if (!it.subCategoryId) {
-                const parent = getCategoryObj(it.categoryId, r.type);
-                it.subCategoryId = parent?.subCategories?.[0]?.id || "sub_other";
-                repaired = true;
-              }
-            });
-          }
-        });
-        if (repaired) {
-          localStorage.setItem("kakeibo_records", JSON.stringify(records));
-        }
         localStorage.setItem("kakeibo_categories", JSON.stringify(categories));
       } catch (e) {
         console.error("ストレージ読込エラー", e);
@@ -1394,7 +1459,8 @@
     }
 
     function saveAllStorage() {
-      localStorage.setItem("kakeibo_records", JSON.stringify(records));
+      localStorage.removeItem("kakeibo_records");
+      saveRecordsToDB(records);
       localStorage.setItem("kakeibo_categories", JSON.stringify(categories));
       localStorage.setItem("kakeibo_payment_methods", JSON.stringify(paymentMethods));
       localStorage.setItem("kakeibo_fixed_expenses", JSON.stringify(fixedExpenses));
