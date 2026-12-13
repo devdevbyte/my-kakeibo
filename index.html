@@ -1670,67 +1670,244 @@
       return { startDate, endDate, label, sub, cycleKey, adjustmentNote };
     }
 
-    function initCutoffDropdown() {
+   function initCutoffDropdown() {
       const sel = document.getElementById("setting-cutoff-day");
-      sel.innerHTML = "";
-      for (let day = 1; day <= 28; day++) {
-        const opt = document.createElement("option");
-        opt.value = String(day);
-        opt.textContent = `${day}日締め (${day}日終了)`;
-        sel.appendChild(opt);
+      if (!sel) return;
+      const curVal = String(appConfig.cutoffDay || 21);
+      let opts = "";
+      for (let d = 1; d <= 28; d++) {
+        opts += `<option value="${d}">毎月 ${d} 日</option>`;
       }
-      const lastOpt = document.createElement("option");
-      lastOpt.value = "last";
-      lastOpt.textContent = "月末締め (カレンダー末日終了)";
-      sel.appendChild(lastOpt);
+      opts += `<option value="30">毎月 30 日</option>`;
+      opts += `<option value="99">末日（1日〜末日）</option>`;
+      sel.innerHTML = opts;
+      sel.value = curVal;
+
+      // 「基準日の扱い（開始日＝給料日 / 終了日＝締め日）」の選択肢を自動追加
+      const targetSel = document.getElementById("setting-holiday-target");
+      if (targetSel && !document.getElementById("setting-cutoff-mode")) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "pt-2";
+        wrapper.innerHTML = `
+          <label class="text-[10px] font-bold text-slate-400 block mb-1">基準日の扱い（土日祝前倒し時の連動）</label>
+          <select id="setting-cutoff-mode" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700">
+            <option value="start_day">給料日（月の始まり）基準：振込日から新月度開始（前日は前月終了）</option>
+            <option value="end_day">締め日（月の終わり）基準：前倒し日が終了日（翌日から新月度開始）</option>
+          </select>
+        `;
+        const parentBlock = targetSel.closest("div") || targetSel.parentElement;
+        if (parentBlock && parentBlock.parentElement) {
+          parentBlock.parentElement.insertBefore(wrapper, parentBlock.nextSibling);
+        }
+      }
+
+      const modeSel = document.getElementById("setting-cutoff-mode");
+      if (modeSel) {
+        modeSel.value = appConfig.cutoffMode || "start_day";
+        modeSel.onchange = () => {
+          appConfig.cutoffMode = modeSel.value;
+          saveAllStorage();
+          updateSettingsCyclePreview();
+          renderDashboard();
+          if (currentTab === "history") renderHistoryList();
+          if (currentTab === "analytics") renderAnalytics();
+        };
+      }
+
+      ["setting-cutoff-day", "setting-holiday-adj", "setting-holiday-target"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener("change", () => {
+            appConfig.cutoffDay = safeParseInt(document.getElementById("setting-cutoff-day").value) || 21;
+            appConfig.holidayAdjustment = document.getElementById("setting-holiday-adj")?.value || "prev";
+            appConfig.holidayTarget = document.getElementById("setting-holiday-target")?.value || "weekend_holiday";
+            saveAllStorage();
+            updateSettingsCyclePreview();
+            renderDashboard();
+          });
+        }
+      });
+    }
+
+    function getVernalEquinoxDay(year) {
+      return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+    }
+
+    function getAutumnalEquinoxDay(year) {
+      return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+    }
+
+    function getNthMonday(year, month1to12, n) {
+      const firstDow = new Date(year, month1to12 - 1, 1).getDay(); // 0=日, 1=月
+      const offset = (1 - firstDow + 7) % 7;
+      return 1 + offset + (n - 1) * 7;
+    }
+
+    function isBaseJapaneseHoliday(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = dateObj.getMonth() + 1;
+      const d = dateObj.getDate();
+
+      if (
+        (m === 1 && d === 1) || (m === 2 && d === 11) || (m === 2 && d === 23) ||
+        (m === 4 && d === 29) || (m === 5 && d === 3) || (m === 5 && d === 4) ||
+        (m === 5 && d === 5) || (m === 8 && d === 11) || (m === 11 && d === 3) ||
+        (m === 11 && d === 23)
+      ) return true;
+
+      if (m === 1 && d === getNthMonday(y, 1, 2)) return true;
+      if (m === 7 && d === getNthMonday(y, 7, 3)) return true;
+      if (m === 9 && d === getNthMonday(y, 9, 3)) return true;
+      if (m === 10 && d === getNthMonday(y, 10, 2)) return true;
+      if (m === 3 && d === getVernalEquinoxDay(y)) return true;
+      if (m === 9 && d === getAutumnalEquinoxDay(y)) return true;
+
+      return false;
+    }
+
+    function isJapaneseHoliday(dateObj) {
+      if (isBaseJapaneseHoliday(dateObj)) return true;
+
+      // 振替休日（日曜祝日の翌日以降の最初の平日）
+      if (dateObj.getDay() !== 0) {
+        const prev = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1);
+        while (isBaseJapaneseHoliday(prev)) {
+          if (prev.getDay() === 0) return true;
+          prev.setDate(prev.getDate() - 1);
+        }
+      }
+
+      // 国民の休日（前日と翌日がともに祝日）
+      const prevD = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() - 1);
+      const nextD = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate() + 1);
+      if (isBaseJapaneseHoliday(prevD) && isBaseJapaneseHoliday(nextD)) return true;
+
+      return false;
+    }
+
+    function isNonBusinessDay(dateObj, target = "weekend_holiday") {
+      if (target === "none") return false;
+      const dow = dateObj.getDay();
+      if (dow === 0 || dow === 6) return true;
+      if (target === "weekend_holiday" && isJapaneseHoliday(dateObj)) return true;
+      return false;
+    }
+
+    function adjustBusinessDay(dateObj, adj = "prev", target = "weekend_holiday") {
+      const cur = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      if (adj === "none" || target === "none") return cur;
+      const step = (adj === "next") ? 1 : -1;
+      for (let i = 0; i < 15; i++) {
+        if (!isNonBusinessDay(cur, target)) return cur;
+        cur.setDate(cur.getDate() + step);
+      }
+      return cur;
+    }
+
+    function makeClampedLocalDate(year, month0Indexed, day) {
+      const norm = new Date(year, month0Indexed, 1);
+      const y = norm.getFullYear();
+      const m = norm.getMonth();
+      const maxDay = new Date(y, m + 1, 0).getDate();
+      return new Date(y, m, Math.min(day, maxDay));
+    }
+
+    function buildCycleByAnchor(anchorYear, anchorMonth0Indexed, cutoffDay, adj, target, mode) {
+      if (cutoffDay === 99 || cutoffDay === 0) {
+        const s = makeClampedLocalDate(anchorYear, anchorMonth0Indexed, 1);
+        const e = makeClampedLocalDate(anchorYear, anchorMonth0Indexed, 31);
+        return { startDate: s, endDate: e };
+      }
+
+      if (mode === "end_day") {
+        // 締め日（月の終わり）基準：前月の補正後締め日の翌日 〜 当月の補正後締め日
+        const rawPrevEnd = makeClampedLocalDate(anchorYear, anchorMonth0Indexed - 1, cutoffDay);
+        const prevEnd = adjustBusinessDay(rawPrevEnd, adj, target);
+        const startDate = new Date(prevEnd.getFullYear(), prevEnd.getMonth(), prevEnd.getDate() + 1);
+
+        const rawEnd = makeClampedLocalDate(anchorYear, anchorMonth0Indexed, cutoffDay);
+        const endDate = adjustBusinessDay(rawEnd, adj, target);
+        return { startDate, endDate };
+      } else {
+        // 給料日（月の始まり）基準：当月の補正後給料日 〜 翌月の補正後給料日の前日
+        const rawStart = makeClampedLocalDate(anchorYear, anchorMonth0Indexed, cutoffDay);
+        const startDate = adjustBusinessDay(rawStart, adj, target);
+
+        const rawNextStart = makeClampedLocalDate(anchorYear, anchorMonth0Indexed + 1, cutoffDay);
+        const nextStart = adjustBusinessDay(rawNextStart, adj, target);
+        const endDate = new Date(nextStart.getFullYear(), nextStart.getMonth(), nextStart.getDate() - 1);
+        return { startDate, endDate };
+      }
+    }
+
+    function getCycleRange(targetDate, cfg = appConfig) {
+      const base = (targetDate instanceof Date) ? targetDate : parseLocalDate(String(targetDate));
+      const cleanTarget = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+      const cutoffDay = safeParseInt(cfg.cutoffDay) || 21;
+      const adj = cfg.holidayAdjustment || "prev";
+      const target = cfg.holidayTarget || "weekend_holiday";
+      const mode = cfg.cutoffMode || "start_day";
+
+      let matched = null;
+      for (let delta = -2; delta <= 2; delta++) {
+        const anchor = new Date(cleanTarget.getFullYear(), cleanTarget.getMonth() + delta, 1);
+        const { startDate, endDate } = buildCycleByAnchor(
+          anchor.getFullYear(), anchor.getMonth(), cutoffDay, adj, target, mode
+        );
+        if (cleanTarget >= startDate && cleanTarget <= endDate) {
+          matched = {
+            anchorYear: anchor.getFullYear(),
+            anchorMonth: anchor.getMonth() + 1,
+            startDate,
+            endDate
+          };
+          break;
+        }
+      }
+
+      if (!matched) {
+        const { startDate, endDate } = buildCycleByAnchor(
+          cleanTarget.getFullYear(), cleanTarget.getMonth(), cutoffDay, adj, target, mode
+        );
+        matched = {
+          anchorYear: cleanTarget.getFullYear(),
+          anchorMonth: cleanTarget.getMonth() + 1,
+          startDate,
+          endDate
+        };
+      }
+
+      const endOfDay = new Date(
+        matched.endDate.getFullYear(),
+        matched.endDate.getMonth(),
+        matched.endDate.getDate(),
+        23, 59, 59, 999
+      );
+      const ymStr = `${matched.anchorYear}-${String(matched.anchorMonth).padStart(2, "0")}`;
+      const fmtJP = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+
+      return {
+        cycleKey: ymStr,
+        label: `${matched.anchorYear}年${matched.anchorMonth}月度`,
+        sub: `${fmtJP(matched.startDate)} 〜 ${fmtJP(matched.endDate)}`,
+        startDate: matched.startDate,
+        endDate: endOfDay
+      };
     }
 
     function updateSettingsCyclePreview() {
-      const cd = document.getElementById("setting-cutoff-day").value;
-      const adj = document.getElementById("setting-holiday-adj").value;
-      const tgt = document.getElementById("setting-holiday-target").value;
-      const previewConfig = { cutoffDay: cd, holidayAdjustment: adj, holidayTarget: tgt };
-
-      const currentCycle = getCycleRange(new Date(), previewConfig);
-      const totalDays = Math.round((currentCycle.endDate - currentCycle.startDate) / (1000 * 60 * 60 * 24)) + 1;
-
-      const previewEl = document.getElementById("setting-cycle-preview");
-      previewEl.innerHTML = `
-        <div class="font-bold flex items-center justify-between">
-          <span>現在の集計期間 (${currentCycle.label}):</span>
-          <span class="text-[10px] bg-teal-200/60 text-teal-800 px-1.5 py-0.5 rounded font-bold">${totalDays}日間</span>
-        </div>
-        <div class="text-xs font-black text-teal-900">${currentCycle.sub}</div>
-        ${currentCycle.adjustmentNote ? `<div class="text-[10px] text-amber-700 font-bold bg-amber-100/70 p-1 rounded">★ ${currentCycle.adjustmentNote}</div>` : `<div class="text-[10px] text-teal-700">✓ 祝日等によるズレはありません</div>`}
-      `;
-    }
-
-    function switchTab(tabId) {
-      currentTab = tabId;
-      const tabs = ["input", "history", "analytics", "settings"];
-      tabs.forEach(t => {
-        const sec = document.getElementById(`tab-${t}`);
-        const btn = document.getElementById(`nav-${t}`);
-        if (t === tabId) {
-          sec.classList.remove("hidden");
-          btn.className = "flex-1 flex flex-col items-center justify-center text-teal-700 transition";
-        } else {
-          sec.classList.add("hidden");
-          btn.className = "flex-1 flex flex-col items-center justify-center text-slate-400 transition";
-        }
-      });
-
-      if (tabId === "input") renderDashboard();
-      if (tabId === "history") {
-        updateTagFilterDropdown();
-        populateSearchCategoryDropdowns();
-        renderHistoryList();
-      }
-      if (tabId === "analytics") {
-        closeDrilldown();
-        renderAnalytics();
-      }
-      if (tabId === "settings") renderSettingsTab();
+      const previewEl = document.getElementById("settings-cycle-preview");
+      if (!previewEl) return;
+      const tmpCfg = {
+        cutoffDay: safeParseInt(document.getElementById("setting-cutoff-day")?.value) || appConfig.cutoffDay || 21,
+        holidayAdjustment: document.getElementById("setting-holiday-adj")?.value || appConfig.holidayAdjustment || "prev",
+        holidayTarget: document.getElementById("setting-holiday-target")?.value || appConfig.holidayTarget || "weekend_holiday",
+        cutoffMode: document.getElementById("setting-cutoff-mode")?.value || appConfig.cutoffMode || "start_day"
+      };
+      const cur = getCycleRange(new Date(), tmpCfg);
+      const prevSample = new Date(cur.startDate.getFullYear(), cur.startDate.getMonth(), cur.startDate.getDate() - 1);
+      const prev = getCycleRange(prevSample, tmpCfg);
+      previewEl.innerHTML = `現在: <strong>${cur.label}</strong>（${cur.sub}）<br>前月: ${prev.label}（${prev.sub}）`;
     }
 
     function renderDashboard() {
