@@ -291,19 +291,33 @@
 
       <!-- 2. 履歴・詳細検索 タブ -->
       <section id="tab-history" class="p-4 space-y-3 hidden fade-in">
-        <div class="flex items-center justify-between bg-white px-3 py-2.5 rounded-2xl shadow-sm border border-slate-100">
-          <button id="hist-prev-btn" onclick="changePeriod(-1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200"><i class="fa-solid fa-chevron-left text-xs"></i></button>
-          <div class="text-center flex-1 px-1">
-            <div id="history-period-title" class="text-sm font-bold text-slate-800"></div>
-            <div id="history-period-sub" class="text-[10px] text-slate-400"></div>
+        <div class="flex items-center justify-between bg-white px-2.5 py-2 rounded-2xl shadow-sm border border-slate-100 gap-1">
+          <button id="hist-prev-btn" onclick="changePeriod(-1)" class="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200 shrink-0"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+          <div class="text-center flex-1 min-w-0 px-0.5">
+            <div id="history-period-title" class="text-xs font-bold text-slate-800 truncate"></div>
+            <div id="history-period-sub" class="text-[9px] text-slate-400 truncate"></div>
           </div>
-          <button id="hist-next-btn" onclick="changePeriod(1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200 mr-1"><i class="fa-solid fa-chevron-right text-xs"></i></button>
-          <button id="hist-search-toggle-btn" onclick="toggleSearchPanel()" class="px-2.5 py-1.5 rounded-xl text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0 transition flex items-center space-x-1 mr-1">
+          <button id="hist-next-btn" onclick="changePeriod(1)" class="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200 shrink-0"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+          <button id="hist-today-btn" onclick="resetToCurrentMonthHistory()" class="px-2 py-1.5 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-500 shrink-0 transition">
+            今月
+          </button>
+          <button id="hist-search-toggle-btn" onclick="toggleSearchPanel()" class="px-2 py-1.5 rounded-xl text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0 transition flex items-center space-x-1">
             <i class="fa-solid fa-magnifying-glass"></i>
             <span>検索</span>
           </button>
           <button id="hist-all-toggle-btn" onclick="toggleHistoryAllMode()" class="px-2 py-1.5 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0 transition">
             全期間
+          </button>
+        </div>
+
+        <!-- 絞り込み中コンパクトバー（詳細検索パネルが閉じていても状態がわかる） -->
+        <div id="active-filter-banner" class="hidden bg-teal-50 border border-teal-200 px-3 py-2 rounded-xl flex items-center justify-between text-xs">
+          <div class="flex items-center space-x-1.5 text-teal-800 truncate">
+            <i class="fa-solid fa-filter text-[11px] shrink-0"></i>
+            <span id="active-filter-text" class="font-bold truncate">絞り込み中</span>
+          </div>
+          <button type="button" onclick="resetSearchFilters()" class="text-[10px] font-bold bg-white text-rose-600 border border-rose-200 px-2 py-0.5 rounded-lg shrink-0 ml-2">
+            解除
           </button>
         </div>
 
@@ -313,9 +327,14 @@
               <i class="fa-solid fa-filter"></i>
               <span>詳細検索（複数条件の組み合わせ可）</span>
             </div>
-            <button type="button" onclick="resetSearchFilters()" class="text-[10px] font-bold text-rose-500 hover:underline">
-              条件をクリア
-            </button>
+            <div class="flex items-center space-x-2">
+              <button type="button" onclick="resetSearchFilters()" class="text-[10px] font-bold text-rose-500 hover:underline">
+                条件をクリア
+              </button>
+              <button type="button" onclick="toggleSearchPanel()" class="text-[10px] font-bold text-slate-400 hover:text-slate-600 px-1.5 py-0.5 bg-slate-100 rounded">
+                閉じる
+              </button>
+            </div>
           </div>
 
           <div class="grid grid-cols-2 gap-2">
@@ -425,10 +444,13 @@
           <button id="anl-btn-medical" onclick="setAnalyticsSubTab('medical')" class="py-1.5 rounded-lg text-slate-600">医療費控除</button>
         </div>
 
-        <div class="flex items-center justify-between bg-white px-4 py-2.5 rounded-2xl shadow-sm border border-slate-100">
-          <button onclick="changePeriod(-1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600"><i class="fa-solid fa-chevron-left text-xs"></i></button>
-          <div id="anl-period-label" class="text-sm font-bold text-slate-800"></div>
-          <button onclick="changePeriod(1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+        <div class="flex items-center justify-between bg-white px-3 py-2.5 rounded-2xl shadow-sm border border-slate-100 gap-2">
+          <button onclick="changePeriod(-1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+          <div id="anl-period-label" class="text-sm font-bold text-slate-800 text-center flex-1 truncate"></div>
+          <button id="anl-today-btn" onclick="jumpToCurrentAnalyticsPeriod()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-500 shrink-0 transition">
+            今月
+          </button>
+          <button onclick="changePeriod(1)" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 shrink-0"><i class="fa-solid fa-chevron-right text-xs"></i></button>
         </div>
 
         <div id="anl-standard-view" class="space-y-4">
@@ -437,12 +459,18 @@
             <div class="h-44"><canvas id="yearlyChart"></canvas></div>
           </div>
 
-          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-            <div class="text-xs font-bold text-slate-500 mb-2">支出全体 カテゴリ割合</div>
-            <div class="relative h-52 flex items-center justify-center">
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-3">
+            <div class="text-xs font-bold text-slate-500">支出全体 カテゴリ割合</div>
+            <div class="relative h-48 flex items-center justify-center">
               <canvas id="categoryChart"></canvas>
-              <div id="category-chart-empty" class="hidden absolute text-xs text-slate-400">データがありません</div>
+              <div id="category-chart-center-box" class="absolute text-center pointer-events-none">
+                <div class="text-[10px] text-slate-400 font-bold">総支出</div>
+                <div id="category-chart-center-total" class="text-base font-black text-slate-800">¥0</div>
+              </div>
+              <div id="category-chart-empty" class="hidden absolute text-xs text-slate-400 bg-white px-2 py-1">データがありません</div>
             </div>
+            <!-- タップしなくても一目でわかる色付き凡例ラベル -->
+            <div id="category-chart-legend" class="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100"></div>
           </div>
 
           <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2">
@@ -450,7 +478,7 @@
               <span>大項目別 支出内訳</span>
               <span class="text-[10px] text-teal-600">タップで中項目へ</span>
             </div>
-            <div id="category-ranking-list" class="space-y-2.5"></div>
+            <div id="category-ranking-list" class="space-y-2"></div>
           </div>
         </div>
 
@@ -464,13 +492,16 @@
               <span id="drilldown-cat-badge" class="text-xs font-bold text-slate-700"></span>
             </div>
 
-            <div class="relative h-56 flex items-center justify-center">
+            <div class="relative h-48 flex items-center justify-center">
               <canvas id="drilldownChart"></canvas>
               <div id="drilldown-chart-center-box" class="absolute text-center pointer-events-none">
                 <div class="text-[10px] text-slate-400 font-bold">支出</div>
-                <div id="drilldown-chart-center-total" class="text-lg font-black text-slate-800">¥0</div>
+                <div id="drilldown-chart-center-total" class="text-base font-black text-slate-800">¥0</div>
               </div>
             </div>
+
+            <!-- 中項目の色付き凡例ラベル -->
+            <div id="drilldown-chart-legend" class="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100"></div>
 
             <div class="pt-2 border-t border-slate-100 flex justify-between items-baseline">
               <span id="drilldown-cat-full-title" class="font-bold text-slate-800 text-xs"></span>
@@ -511,8 +542,7 @@
           </div>
         </div>
       </section>
-
-      <!-- 4. 設定 タブ -->
+      
       <section id="tab-settings" class="p-4 space-y-4 hidden fade-in">
         <div class="bg-gradient-to-br from-teal-800 to-slate-800 text-white p-4 rounded-2xl shadow-md space-y-3 border border-teal-600">
           <div class="flex items-center space-x-2">
@@ -2940,18 +2970,33 @@
       document.getElementById("attached-image-preview-box").classList.add("hidden");
     }
 
-    function toggleSearchPanel() {
-      isSearchPanelOpen = !isSearchPanelOpen;
+  function toggleSearchPanel(forceState = null) {
+      isSearchPanelOpen = (forceState !== null) ? forceState : !isSearchPanelOpen;
       const panel = document.getElementById("history-search-panel");
       const btn = document.getElementById("hist-search-toggle-btn");
       if (isSearchPanelOpen) {
         panel.classList.remove("hidden");
-        btn.className = "px-2.5 py-1.5 rounded-xl text-[10px] font-bold bg-teal-700 text-white border border-teal-700 shrink-0 transition flex items-center space-x-1 mr-1";
+        btn.className = "px-2 py-1.5 rounded-xl text-[10px] font-bold bg-teal-700 text-white border border-teal-700 shrink-0 transition flex items-center space-x-1";
       } else {
         panel.classList.add("hidden");
-        btn.className = "px-2.5 py-1.5 rounded-xl text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0 transition flex items-center space-x-1 mr-1";
+        btn.className = "px-2 py-1.5 rounded-xl text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0 transition flex items-center space-x-1";
       }
       renderHistoryList();
+    }
+
+    function resetToCurrentMonthHistory() {
+      viewingDate = new Date();
+      if (isHistoryAllMode) {
+        isHistoryAllMode = false;
+        const btn = document.getElementById("hist-all-toggle-btn");
+        btn.className = "px-2 py-1.5 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0 transition";
+        btn.textContent = "全期間";
+        document.getElementById("hist-prev-btn").classList.remove("opacity-30", "pointer-events-none");
+        document.getElementById("hist-next-btn").classList.remove("opacity-30", "pointer-events-none");
+      }
+      resetSearchFilters(true);
+      toggleSearchPanel(false);
+      showToast("今月度の履歴を表示しました");
     }
 
     function populateSearchCategoryDropdowns() {
@@ -2991,7 +3036,7 @@
       else subSel.value = "all";
     }
 
-    function resetSearchFilters() {
+    function resetSearchFilters(silent = false) {
       document.getElementById("search-type").value = "all";
       document.getElementById("search-scope").value = "all";
       document.getElementById("search-date-from").value = "";
@@ -3005,7 +3050,7 @@
       document.getElementById("search-amt-max").value = "";
       document.getElementById("hist-filter-payment").value = "all";
       renderHistoryList();
-      showToast("検索条件をクリアしました");
+      if (!silent) showToast("検索条件をクリアしました");
     }
 
     function hasActiveSearchFilter() {
@@ -3069,9 +3114,27 @@
       }
     }
 
+    function buildHistoryItemHeadline(rec) {
+      const items = Array.isArray(rec.items) ? rec.items.filter(it => it && it.name) : [];
+      if (items.length === 0) return rec.store || "明細";
+      if (items.length === 1) return items[0].name;
+      if (items.length === 2) return `${items[0].name} / ${items[1].name}`;
+      return `${items[0].name} / ${items[1].name} ほか${items.length - 2}点`;
+    }
+
     function renderHistoryList() {
       const cycle = getCycleRange(viewingDate, appConfig);
+      const currentCycle = getCycleRange(new Date(), appConfig);
       const isSearching = hasActiveSearchFilter();
+
+      // 「今月」ボタンのアクティブ表示切り替え
+      const todayBtn = document.getElementById("hist-today-btn");
+      if (todayBtn) {
+        const isNotCurrent = isSearching || isHistoryAllMode || (cycle.cycleKey !== currentCycle.cycleKey);
+        todayBtn.className = isNotCurrent
+          ? "px-2 py-1.5 rounded-xl text-[10px] font-bold bg-amber-500 text-white shadow-xs shrink-0 transition"
+          : "px-2 py-1.5 rounded-xl text-[10px] font-bold bg-slate-100 text-slate-400 shrink-0 transition";
+      }
 
       const sType = document.getElementById("search-type")?.value || "all";
       const sScope = document.getElementById("search-scope")?.value || "all";
@@ -3088,8 +3151,32 @@
       const minAmt = minValStr !== "" ? safeParseInt(minValStr) : null;
       const maxAmt = maxValStr !== "" ? safeParseInt(maxValStr) : null;
 
+      // 絞り込み中コンパクトバーの更新
+      const filterBanner = document.getElementById("active-filter-banner");
+      const filterText = document.getElementById("active-filter-text");
+      if (filterBanner && filterText) {
+        if (isSearching && !isSearchPanelOpen) {
+          const labels = [];
+          if (sParentCat !== "all") {
+            const pObj = getCategoryObj(sParentCat, sType === "income" ? "income" : "expense");
+            if (pObj) {
+              const sLabel = sSubCat !== "all" ? ` ＞ ${getSubCategoryName(sParentCat, sSubCat, sType === "income" ? "income" : "expense")}` : "";
+              labels.push(pObj.name + sLabel);
+            }
+          }
+          if (sItemKw) labels.push(`品目:${sItemKw}`);
+          if (sStoreKw) labels.push(`店:${sStoreKw}`);
+          if (tFilter !== "all") labels.push(tFilter);
+          if (sFrom || sTo) labels.push(`${sFrom || ''}〜${sTo || ''}`);
+          filterText.textContent = labels.length > 0 ? `絞り込み: ${labels.join(" / ")}` : "詳細条件で絞り込み中";
+          filterBanner.classList.remove("hidden");
+        } else {
+          filterBanner.classList.add("hidden");
+        }
+      }
+
       if (isSearching) {
-        document.getElementById("history-period-title").textContent = "詳細検索の結果";
+        document.getElementById("history-period-title").textContent = "検索・絞り込み結果";
         document.getElementById("history-period-sub").textContent = (sFrom || sTo) ? `${sFrom || '最初'} 〜 ${sTo || '最新'}` : "全期間から条件絞り込み中";
       } else if (isHistoryAllMode) {
         document.getElementById("history-period-title").textContent = `全期間 (${records.length}件)`;
@@ -3212,14 +3299,21 @@
           const cat = getCategoryObj(firstItem.categoryId, rec.type);
           const subName = getSubCategoryName(firstItem.categoryId, firstItem.subCategoryId, rec.type);
 
+          // ★ 品目をメインタイトル（1行目）にし、店名は2行目に別表示
+          const itemHeadline = buildHistoryItemHeadline(rec);
+          const showStoreSeparately = rec.store && rec.store.trim() !== itemHeadline.trim();
+          const storeBadgeHtml = showStoreSeparately
+            ? `<span class="text-slate-600 font-medium inline-flex items-center"><i class="fa-solid fa-store text-[9px] text-slate-400 mr-0.5"></i>${escapeHtml(rec.store)}</span>`
+            : "";
+
           let scopeBadge = "";
           if (rec.inclusionScope === "yearly_only") {
-            scopeBadge = `<span class="bg-amber-100 text-amber-700 text-[9px] px-1 py-0.5 rounded font-bold ml-1">年別のみ</span>`;
+            scopeBadge = `<span class="bg-amber-100 text-amber-700 text-[9px] px-1 py-0.5 rounded font-bold ml-1 shrink-0">年別のみ</span>`;
           } else if (rec.inclusionScope === "excluded") {
-            scopeBadge = `<span class="bg-slate-200 text-slate-600 text-[9px] px-1 py-0.5 rounded font-bold ml-1">除外</span>`;
+            scopeBadge = `<span class="bg-slate-200 text-slate-600 text-[9px] px-1 py-0.5 rounded font-bold ml-1 shrink-0">除外</span>`;
           }
 
-          const hasPhotoIcon = rec.receiptImageId ? `<i class="fa-solid fa-camera text-teal-600 ml-1 text-[10px]"></i>` : "";
+          const hasPhotoIcon = rec.receiptImageId ? `<i class="fa-solid fa-camera text-teal-600 ml-1 text-[10px] shrink-0"></i>` : "";
           const dispAmt = safeParseInt(rec.totalAmount);
           const tagBadges = (rec.tags || []).map(t => `<span class="text-[9px] bg-teal-50 text-teal-700 px-1.5 py-0.5 rounded-full font-bold border border-teal-200/60">${escapeHtml(t)}</span>`).join(" ");
 
@@ -3231,7 +3325,7 @@
               if (matchTargetKw && (it.name || "").toLowerCase().includes(matchTargetKw)) return true;
               return false;
             });
-            if (hit) {
+            if (hit && hit.name !== itemHeadline) {
               matchedItemHighlight = `<div class="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded mt-0.5 inline-block font-bold">該当品目: ${escapeHtml(hit.name)} (¥${safeParseInt(hit.price).toLocaleString()})</div>`;
             }
           }
@@ -3243,12 +3337,13 @@
               </div>
               <div class="truncate">
                 <div class="text-xs font-bold text-slate-800 truncate flex items-center">
-                  <span>${escapeHtml(rec.store)}</span>
+                  <span class="truncate">${escapeHtml(itemHeadline)}</span>
                   ${scopeBadge}
                   ${hasPhotoIcon}
                 </div>
-                <div class="text-[10px] text-slate-400 truncate flex items-center gap-1 mt-0.5">
-                  <span class="text-slate-600 font-bold">${cat.name} ＞ ${subName}</span>
+                <div class="text-[10px] text-slate-400 truncate flex items-center flex-wrap gap-1 mt-0.5">
+                  <span class="text-teal-700 font-bold">${cat.name} ＞ ${subName}</span>
+                  ${storeBadgeHtml ? `<span>·</span>${storeBadgeHtml}` : ""}
                   <span>· ${getPaymentName(rec.paymentMethod)}</span>
                   ${tagBadges}
                 </div>
@@ -3381,6 +3476,14 @@
       };
     }
 
+    // 24色の重複しにくい高コントラストカラーパレット
+    const CHART_PALETTE = [
+      "#0f766e", "#f59e0b", "#e11d48", "#2563eb", "#10b981", "#8b5cf6",
+      "#ea580c", "#06b6d4", "#db2777", "#65a30d", "#4f46e5", "#d97706",
+      "#0284c7", "#9333ea", "#dc2626", "#059669", "#c026d3", "#ca8a04",
+      "#475569", "#b45309", "#0d9488", "#7c3aed", "#be123c", "#1d4ed8"
+    ];
+
     function setAnalyticsSubTab(tab) {
       analyticsSubTab = tab;
       ["month", "year", "medical"].forEach(b => {
@@ -3405,9 +3508,38 @@
       renderAnalytics();
     }
 
+    function jumpToCurrentAnalyticsPeriod() {
+      viewingDate = new Date();
+      closeDrilldown();
+      renderAnalytics();
+      showToast(analyticsSubTab === "month" ? "今月度の分析を表示しました" : "今年の分析を表示しました");
+    }
+
+    function updateAnalyticsTodayButton() {
+      const btn = document.getElementById("anl-today-btn");
+      if (!btn) return;
+      const now = new Date();
+      if (analyticsSubTab === "month") {
+        btn.textContent = "今月";
+        const curCycle = getCycleRange(now, appConfig);
+        const viewCycle = getCycleRange(viewingDate, appConfig);
+        const isDifferent = curCycle.cycleKey !== viewCycle.cycleKey;
+        btn.className = isDifferent
+          ? "px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-white shadow-xs shrink-0 transition"
+          : "px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-400 shrink-0 transition";
+      } else {
+        btn.textContent = "今年";
+        const isDifferent = now.getFullYear() !== viewingDate.getFullYear();
+        btn.className = isDifferent
+          ? "px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-500 text-white shadow-xs shrink-0 transition"
+          : "px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 text-slate-400 shrink-0 transition";
+      }
+    }
+
     function renderAnalytics() {
       const year = viewingDate.getFullYear();
       const cycle = getCycleRange(viewingDate, appConfig);
+      updateAnalyticsTodayButton();
 
       if (currentDrilldownCatId) {
         renderDrilldownAnalytics();
@@ -3443,8 +3575,16 @@
           totalExp += p;
         });
       });
-      renderDoughnutChart(catTotals, totalExp);
-      renderCategoryRanking(catTotals, totalExp);
+
+      const activeSorted = categories.expense
+        .filter(c => (catTotals[c.id] || 0) > 0)
+        .sort((a, b) => catTotals[b.id] - catTotals[a.id]);
+
+      const colorMap = {};
+      activeSorted.forEach((c, i) => { colorMap[c.id] = CHART_PALETTE[i % CHART_PALETTE.length]; });
+
+      renderDoughnutChart(activeSorted, catTotals, totalExp, colorMap);
+      renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap);
     }
 
     function renderYearAnalytics(year) {
@@ -3474,31 +3614,41 @@
         }
       });
 
-      renderDoughnutChart(catTotals, totalExp);
-      renderCategoryRanking(catTotals, totalExp);
+      const activeSorted = categories.expense
+        .filter(c => (catTotals[c.id] || 0) > 0)
+        .sort((a, b) => catTotals[b.id] - catTotals[a.id]);
+
+      const colorMap = {};
+      activeSorted.forEach((c, i) => { colorMap[c.id] = CHART_PALETTE[i % CHART_PALETTE.length]; });
+
+      renderDoughnutChart(activeSorted, catTotals, totalExp, colorMap);
+      renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap);
       renderYearlyBarChart(monthlyExp, monthlyInc);
     }
 
-    function renderDoughnutChart(catTotals, totalExp) {
+    function renderDoughnutChart(activeCats, catTotals, totalExp, colorMap) {
       const canvas = document.getElementById("categoryChart");
       const emptyEl = document.getElementById("category-chart-empty");
-      const activeCats = categories.expense.filter(c => (catTotals[c.id] || 0) > 0);
+      const centerTotalEl = document.getElementById("category-chart-center-total");
+      const legendEl = document.getElementById("category-chart-legend");
 
+      if (centerTotalEl) centerTotalEl.textContent = `¥${totalExp.toLocaleString()}`;
       if (catChartInstance) catChartInstance.destroy();
+
       if (totalExp <= 0 || activeCats.length === 0) {
         emptyEl.classList.remove("hidden");
+        if (legendEl) legendEl.innerHTML = "";
         return;
       }
       emptyEl.classList.add("hidden");
 
-      const palette = ["#0f766e", "#f59e0b", "#10b981", "#3b82f6", "#ec4899", "#8b5cf6", "#f97316", "#06b6d4", "#64748b"];
       catChartInstance = new Chart(canvas, {
         type: "doughnut",
         data: {
           labels: activeCats.map(c => c.name),
           datasets: [{
             data: activeCats.map(c => catTotals[c.id]),
-            backgroundColor: activeCats.map((_, i) => palette[i % palette.length]),
+            backgroundColor: activeCats.map(c => colorMap[c.id]),
             borderWidth: 2,
             borderColor: "#ffffff"
           }]
@@ -3506,38 +3656,58 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: "68%",
+          cutout: "66%",
           plugins: { legend: { display: false } }
         }
       });
+
+      // タップしなくても一目でわかる色付き凡例を生成
+      if (legendEl) {
+        legendEl.innerHTML = "";
+        activeCats.forEach(c => {
+          const val = catTotals[c.id];
+          const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.onclick = () => openDrilldown(c.id);
+          chip.className = "flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-left text-[11px] transition border border-slate-200/60";
+          chip.innerHTML = `
+            <span class="flex items-center space-x-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${colorMap[c.id]};"></span>
+              <span class="font-bold text-slate-700 truncate">${escapeHtml(c.name)}</span>
+            </span>
+            <span class="font-black text-slate-800 shrink-0 ml-1">${pct}%</span>
+          `;
+          legendEl.appendChild(chip);
+        });
+      }
     }
 
-    function renderCategoryRanking(catTotals, totalExp) {
+    function renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap) {
       const list = document.getElementById("category-ranking-list");
       list.innerHTML = "";
-      const active = categories.expense.filter(c => (catTotals[c.id] || 0) > 0);
-      active.sort((a, b) => catTotals[b.id] - catTotals[a.id]);
 
-      if (active.length === 0) {
+      if (activeSorted.length === 0) {
         list.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center">データがありません</div>`;
         return;
       }
-      active.forEach(c => {
+      activeSorted.forEach(c => {
         const val = catTotals[c.id];
         const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
+        const sliceColor = colorMap[c.id] || "#0f766e";
         const row = document.createElement("div");
         row.className = "space-y-1 p-2 rounded-xl hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition border border-transparent hover:border-slate-200";
         row.onclick = () => openDrilldown(c.id);
         row.innerHTML = `
           <div class="flex justify-between items-center text-xs">
             <span class="font-bold text-slate-700 flex items-center space-x-1.5">
-              <span class="w-5 h-5 rounded-full ${c.color} inline-flex items-center justify-center text-[9px]"><i class="fa-solid ${c.icon}"></i></span>
-              <span>${c.name}</span>
+              <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${sliceColor};"></span>
+              <span>${escapeHtml(c.name)}</span>
             </span>
             <span class="font-black text-slate-800">¥${val.toLocaleString()} <span class="text-slate-400 font-normal text-[10px]">(${pct}%)</span> <i class="fa-solid fa-chevron-right text-[9px] text-slate-300 ml-1"></i></span>
           </div>
           <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-            <div class="bg-teal-700 h-1.5 rounded-full" style="width: ${pct}%"></div>
+            <div class="h-1.5 rounded-full" style="width: ${pct}%; background-color: ${sliceColor};"></div>
           </div>
         `;
         list.appendChild(row);
@@ -3554,10 +3724,13 @@
     function closeDrilldown() {
       currentDrilldownCatId = null;
       document.getElementById("anl-drilldown-view").classList.add("hidden");
-      document.getElementById("anl-standard-view").classList.remove("hidden");
+      if (analyticsSubTab !== "medical") {
+        document.getElementById("anl-standard-view").classList.remove("hidden");
+      }
       if (drilldownChartInstance) drilldownChartInstance.destroy();
     }
 
+    // 中項目タップで該当明細へジャンプ（詳細検索パネルは閉じたまま、コンパクトバーだけ表示）
     function jumpToSubCategoryHistory(catId, subCatId) {
       const cycle = getCycleRange(viewingDate, appConfig);
       const isYear = analyticsSubTab === "year";
@@ -3584,25 +3757,19 @@
       onSearchParentCatChange();
       document.getElementById("search-cat-sub").value = subCatId;
 
-      if (!isSearchPanelOpen) {
-        isSearchPanelOpen = true;
-        document.getElementById("history-search-panel").classList.remove("hidden");
-        document.getElementById("hist-search-toggle-btn").className = "px-2.5 py-1.5 rounded-xl text-[10px] font-bold bg-teal-700 text-white border border-teal-700 shrink-0 transition flex items-center space-x-1 mr-1";
-      }
-
-      renderHistoryList();
-      const parentObj = getCategoryObj(catId, "expense");
-      const subName = getSubCategoryName(catId, subCatId, "expense");
-      showToast(`「${parentObj.name} ＞ ${subName}」の明細を表示しました`);
+      // 詳細検索パネルは普段通り非表示にしてスッキリ見せる
+      toggleSearchPanel(false);
     }
 
     function renderDrilldownAnalytics() {
       if (!currentDrilldownCatId) return;
+      updateAnalyticsTodayButton();
       const parent = getCategoryObj(currentDrilldownCatId, "expense");
       const cycle = getCycleRange(viewingDate, appConfig);
       const isYear = analyticsSubTab === "year";
       const year = viewingDate.getFullYear();
 
+      document.getElementById("anl-period-label").textContent = isYear ? `${year}年 (年間集計)` : `${cycle.label} (月別)`;
       document.getElementById("drilldown-cat-badge").textContent = isYear ? `${year}年 (年間)` : cycle.label;
       document.getElementById("drilldown-cat-full-title").textContent = `${parent.name}全体`;
 
@@ -3637,8 +3804,10 @@
       const canvas = document.getElementById("drilldownChart");
       if (drilldownChartInstance) drilldownChartInstance.destroy();
 
-      const activeSubs = (parent.subCategories || []).filter(s => (subTotals[s.id] || 0) > 0);
-      const subPalette = ["#f87171", "#fb923c", "#facc15", "#4ade80", "#2dd4bf", "#38bdf8", "#818cf8", "#c084fc", "#f472b6"];
+      const subsSorted = (parent.subCategories || []).slice().sort((a, b) => (subTotals[b.id] || 0) - (subTotals[a.id] || 0));
+      const activeSubs = subsSorted.filter(s => (subTotals[s.id] || 0) > 0);
+      const subColorMap = {};
+      activeSubs.forEach((s, i) => { subColorMap[s.id] = CHART_PALETTE[i % CHART_PALETTE.length]; });
 
       drilldownChartInstance = new Chart(canvas, {
         type: "doughnut",
@@ -3646,7 +3815,7 @@
           labels: activeSubs.length > 0 ? activeSubs.map(s => s.name) : ["支出なし"],
           datasets: [{
             data: activeSubs.length > 0 ? activeSubs.map(s => subTotals[s.id]) : [1],
-            backgroundColor: activeSubs.length > 0 ? activeSubs.map((_, i) => subPalette[i % subPalette.length]) : ["#e2e8f0"],
+            backgroundColor: activeSubs.length > 0 ? activeSubs.map(s => subColorMap[s.id]) : ["#e2e8f0"],
             borderWidth: 2,
             borderColor: "#ffffff"
           }]
@@ -3654,19 +3823,39 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: "68%",
+          cutout: "66%",
           plugins: { legend: { display: false } }
         }
       });
 
+      // 中項目の色付き凡例
+      const ddLegendEl = document.getElementById("drilldown-chart-legend");
+      if (ddLegendEl) {
+        ddLegendEl.innerHTML = "";
+        activeSubs.forEach(s => {
+          const val = subTotals[s.id];
+          const pct = parentTotal > 0 ? Math.round((val / parentTotal) * 100) : 0;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.onclick = () => jumpToSubCategoryHistory(currentDrilldownCatId, s.id);
+          chip.className = "flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-teal-50 text-left text-[11px] transition border border-slate-200/60";
+          chip.innerHTML = `
+            <span class="flex items-center space-x-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${subColorMap[s.id]};"></span>
+              <span class="font-bold text-slate-700 truncate">${escapeHtml(s.name)}</span>
+            </span>
+            <span class="font-black text-slate-800 shrink-0 ml-1">${pct}%</span>
+          `;
+          ddLegendEl.appendChild(chip);
+        });
+      }
+
       const listContainer = document.getElementById("drilldown-subcat-list");
       listContainer.innerHTML = "";
 
-      const subsSorted = (parent.subCategories || []).slice().sort((a, b) => (subTotals[b.id] || 0) - (subTotals[a.id] || 0));
-
-      subsSorted.forEach((s, idx) => {
+      subsSorted.forEach(s => {
         const val = subTotals[s.id] || 0;
-        const dotColor = (val > 0) ? subPalette[idx % subPalette.length] : "#cbd5e1";
+        const dotColor = (val > 0) ? subColorMap[s.id] : "#cbd5e1";
         const row = document.createElement("div");
 
         if (val > 0) {
@@ -3695,7 +3884,7 @@
         listContainer.appendChild(row);
       });
     }
-
+  
     function renderYearlyBarChart(expData, incData) {
       const canvas = document.getElementById("yearlyChart");
       if (yearlyChartInstance) yearlyChartInstance.destroy();
