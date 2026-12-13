@@ -4966,10 +4966,53 @@ let analyticsType = "expense"; // "expense" | "income"
       appConfig.cutoffDay = cd;
       appConfig.holidayAdjustment = adj;
       appConfig.holidayTarget = tgt;
-      saveAllStorage();
+    saveAllStorage();
       renderDashboard();
       updateSettingsCyclePreview();
       showToast("予算・締め日設定を保存しました！");
+    }
+
+    function updateSettingsCyclePreview() {
+      const previewEl = document.getElementById("setting-cycle-preview");
+      if (!previewEl) return;
+      const tmpCfg = {
+        cutoffDay: safeParseInt(document.getElementById("setting-cutoff-day")?.value) || safeParseInt(appConfig.cutoffDay) || 21,
+        holidayAdjustment: document.getElementById("setting-holiday-adj")?.value || appConfig.holidayAdjustment || "prev",
+        holidayTarget: document.getElementById("setting-holiday-target")?.value || appConfig.holidayTarget || "weekend_holiday",
+        cutoffMode: document.getElementById("setting-cutoff-mode")?.value || appConfig.cutoffMode || "start_day"
+      };
+      const cur = getCycleRange(new Date(), tmpCfg);
+      const prevSample = new Date(cur.startDate.getFullYear(), cur.startDate.getMonth(), cur.startDate.getDate() - 1);
+      const prev = getCycleRange(prevSample, tmpCfg);
+      previewEl.innerHTML = `現在: <strong>${cur.label}</strong>（${cur.sub}）<br>前月: ${prev.label}（${prev.sub}）`;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ["input", "history", "analytics", "settings"].forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        const nav = document.getElementById(`nav-${t}`);
+        if (sec) sec.classList.toggle("hidden", t !== tab);
+        if (nav) {
+          nav.classList.toggle("text-teal-700", t === tab);
+          nav.classList.toggle("text-slate-400", t !== tab);
+        }
+      });
+
+      const mainEl = document.querySelector("main");
+      if (mainEl) mainEl.scrollTop = 0;
+
+      if (tab === "input") {
+        renderDashboard();
+      } else if (tab === "history") {
+        updateTagFilterDropdown();
+        populateSearchCategoryDropdowns();
+        renderHistoryList();
+      } else if (tab === "analytics") {
+        renderAnalytics();
+      } else if (tab === "settings") {
+        renderSettingsTab();
+      }
     }
   </script>
 </body>
