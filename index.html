@@ -459,23 +459,29 @@
             <div class="h-44"><canvas id="yearlyChart"></canvas></div>
           </div>
 
-          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-3">
-            <div class="text-xs font-bold text-slate-500">支出全体 カテゴリ割合</div>
-            <div class="relative h-48 flex items-center justify-center">
-              <canvas id="categoryChart"></canvas>
-              <div id="category-chart-center-box" class="absolute text-center pointer-events-none">
-                <div class="text-[10px] text-slate-400 font-bold">総支出</div>
-                <div id="category-chart-center-total" class="text-base font-black text-slate-800">¥0</div>
-              </div>
-              <div id="category-chart-empty" class="hidden absolute text-xs text-slate-400 bg-white px-2 py-1">データがありません</div>
+         <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <span id="anl-chart-title" class="text-xs font-bold text-slate-500">支出全体 カテゴリ割合</span>
+              <span class="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">グラフタップで切替</span>
             </div>
-            <!-- タップしなくても一目でわかる色付き凡例ラベル -->
+            <div onclick="toggleAnalyticsType()" class="relative h-56 flex items-center justify-center cursor-pointer select-none active:scale-[0.99] transition">
+              <canvas id="categoryChart"></canvas>
+              <div id="category-chart-center-box" class="absolute text-center pointer-events-none px-2">
+                <div id="category-chart-center-type" class="text-xs font-bold text-slate-500">支出</div>
+                <div id="category-chart-center-total" class="text-lg font-black text-slate-800 leading-tight">¥0</div>
+                <div id="category-chart-center-hint" class="text-[9px] font-bold text-teal-600 mt-0.5">⇄ タップで収入へ</div>
+              </div>
+              <div id="category-chart-empty" class="hidden absolute text-xs text-slate-400 bg-white/95 px-3 py-1.5 rounded-xl border border-slate-200 text-center">
+                データがありません<br><span class="text-[10px] text-teal-600 font-bold">タップで切替</span>
+              </div>
+            </div>
+            <!-- 細いスライスも一目でわかる色付き凡例ラベル -->
             <div id="category-chart-legend" class="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100"></div>
           </div>
 
           <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2">
             <div class="flex justify-between items-center text-xs font-bold text-slate-500 mb-1">
-              <span>大項目別 支出内訳</span>
+              <span id="anl-ranking-title">大項目別 支出内訳</span>
               <span class="text-[10px] text-teal-600">タップで中項目へ</span>
             </div>
             <div id="category-ranking-list" class="space-y-2"></div>
@@ -3476,6 +3482,8 @@
       };
     }
 
+let analyticsType = "expense"; // "expense" | "income"
+
     // 24色の重複しにくい高コントラストカラーパレット
     const CHART_PALETTE = [
       "#0f766e", "#f59e0b", "#e11d48", "#2563eb", "#10b981", "#8b5cf6",
@@ -3483,6 +3491,60 @@
       "#0284c7", "#9333ea", "#dc2626", "#059669", "#c026d3", "#ca8a04",
       "#475569", "#b45309", "#0d9488", "#7c3aed", "#be123c", "#1d4ed8"
     ];
+
+    // ドーナツグラフのスライス内部にカテゴリ名を直接描画するプラグイン
+    const doughnutSliceLabelPlugin = {
+      id: "doughnutSliceLabel",
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        const dataset = chart.data.datasets[0];
+        const meta = chart.getDatasetMeta(0);
+        if (!dataset || !meta || !meta.data) return;
+
+        ctx.save();
+        meta.data.forEach((arc, i) => {
+          const label = chart.data.labels?.[i];
+          const val = dataset.data?.[i] || 0;
+          if (!label || val <= 0 || label === "支出なし" || label === "データなし") return;
+
+          const angle = arc.endAngle - arc.startAngle;
+          // 角度が小さい極細スライスははみ出し防止のため非表示（下の凡例に表示）
+          if (angle < 0.30) return;
+
+          const midAngle = (arc.startAngle + arc.endAngle) / 2;
+          const midRadius = (arc.innerRadius + arc.outerRadius) / 2;
+          const x = arc.x + Math.cos(midAngle) * midRadius;
+          const y = arc.y + Math.sin(midAngle) * midRadius;
+
+          const maxWidth = Math.max(24, angle * midRadius * 0.92);
+          ctx.font = "bold 11px -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+
+          let drawText = String(label);
+          if (ctx.measureText(drawText).width > maxWidth) {
+            while (drawText.length > 1 && ctx.measureText(drawText + "…").width > maxWidth) {
+              drawText = drawText.slice(0, -1);
+            }
+            if (drawText.length <= 1) return;
+            drawText += "…";
+          }
+
+          ctx.shadowColor = "rgba(0, 0, 0, 0.38)";
+          ctx.shadowBlur = 3;
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(drawText, x, y);
+        });
+        ctx.restore();
+      }
+    };
+
+    function toggleAnalyticsType() {
+      analyticsType = (analyticsType === "expense") ? "income" : "expense";
+      closeDrilldown();
+      renderAnalytics();
+      showToast(analyticsType === "income" ? "収入の分析に切り替えました" : "支出の分析に切り替えました");
+    }
 
     function setAnalyticsSubTab(tab) {
       analyticsSubTab = tab;
@@ -3541,6 +3603,20 @@
       const cycle = getCycleRange(viewingDate, appConfig);
       updateAnalyticsTodayButton();
 
+      const isIncome = analyticsType === "income";
+      const chartTitleEl = document.getElementById("anl-chart-title");
+      const rankingTitleEl = document.getElementById("anl-ranking-title");
+      const centerTypeEl = document.getElementById("category-chart-center-type");
+      const centerHintEl = document.getElementById("category-chart-center-hint");
+
+      if (chartTitleEl) chartTitleEl.textContent = isIncome ? "収入全体 カテゴリ割合" : "支出全体 カテゴリ割合";
+      if (rankingTitleEl) rankingTitleEl.textContent = isIncome ? "大項目別 収入内訳" : "大項目別 支出内訳";
+      if (centerTypeEl) {
+        centerTypeEl.textContent = isIncome ? "収入" : "支出";
+        centerTypeEl.className = isIncome ? "text-xs font-bold text-emerald-600" : "text-xs font-bold text-slate-500";
+      }
+      if (centerHintEl) centerHintEl.textContent = isIncome ? "⇄ タップで支出へ" : "⇄ タップで収入へ";
+
       if (currentDrilldownCatId) {
         renderDrilldownAnalytics();
         return;
@@ -3559,12 +3635,13 @@
     }
 
     function renderMonthAnalytics(cycle) {
+      const catPool = categories[analyticsType] || [];
       const catTotals = {};
-      categories.expense.forEach(c => { catTotals[c.id] = 0; });
-      let totalExp = 0;
+      catPool.forEach(c => { catTotals[c.id] = 0; });
+      let totalAmt = 0;
 
       records.forEach(r => {
-        if (!r.date || r.type !== "expense") return;
+        if (!r.date || r.type !== analyticsType) return;
         const rDate = parseLocalDate(r.date);
         if (rDate < cycle.startDate || rDate > cycle.endDate) return;
         if ((r.inclusionScope || "always") !== "always") return;
@@ -3572,25 +3649,26 @@
         (r.items || []).forEach(it => {
           const p = safeParseInt(it.price);
           catTotals[it.categoryId] = (catTotals[it.categoryId] || 0) + p;
-          totalExp += p;
+          totalAmt += p;
         });
       });
 
-      const activeSorted = categories.expense
+      const activeSorted = catPool
         .filter(c => (catTotals[c.id] || 0) > 0)
         .sort((a, b) => catTotals[b.id] - catTotals[a.id]);
 
       const colorMap = {};
       activeSorted.forEach((c, i) => { colorMap[c.id] = CHART_PALETTE[i % CHART_PALETTE.length]; });
 
-      renderDoughnutChart(activeSorted, catTotals, totalExp, colorMap);
-      renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap);
+      renderDoughnutChart(activeSorted, catTotals, totalAmt, colorMap);
+      renderCategoryRanking(activeSorted, catTotals, totalAmt, colorMap);
     }
 
     function renderYearAnalytics(year) {
+      const catPool = categories[analyticsType] || [];
       const catTotals = {};
-      categories.expense.forEach(c => { catTotals[c.id] = 0; });
-      let totalExp = 0;
+      catPool.forEach(c => { catTotals[c.id] = 0; });
+      let totalAmt = 0;
       const monthlyExp = new Array(12).fill(0);
       const monthlyInc = new Array(12).fill(0);
 
@@ -3602,45 +3680,48 @@
 
         const mIdx = parseInt(normD.slice(5, 7), 10) - 1;
         const amt = safeParseInt(r.totalAmount);
-        if (r.type === "expense") {
-          monthlyExp[mIdx] += amt;
+        if (r.type === "expense") monthlyExp[mIdx] += amt;
+        else monthlyInc[mIdx] += amt;
+
+        if (r.type === analyticsType) {
           (r.items || []).forEach(it => {
             const p = safeParseInt(it.price);
             catTotals[it.categoryId] = (catTotals[it.categoryId] || 0) + p;
-            totalExp += p;
+            totalAmt += p;
           });
-        } else {
-          monthlyInc[mIdx] += amt;
         }
       });
 
-      const activeSorted = categories.expense
+      const activeSorted = catPool
         .filter(c => (catTotals[c.id] || 0) > 0)
         .sort((a, b) => catTotals[b.id] - catTotals[a.id]);
 
       const colorMap = {};
       activeSorted.forEach((c, i) => { colorMap[c.id] = CHART_PALETTE[i % CHART_PALETTE.length]; });
 
-      renderDoughnutChart(activeSorted, catTotals, totalExp, colorMap);
-      renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap);
+      renderDoughnutChart(activeSorted, catTotals, totalAmt, colorMap);
+      renderCategoryRanking(activeSorted, catTotals, totalAmt, colorMap);
       renderYearlyBarChart(monthlyExp, monthlyInc);
     }
 
-    function renderDoughnutChart(activeCats, catTotals, totalExp, colorMap) {
+    function renderDoughnutChart(activeCats, catTotals, totalAmt, colorMap) {
       const canvas = document.getElementById("categoryChart");
       const emptyEl = document.getElementById("category-chart-empty");
+      const centerBox = document.getElementById("category-chart-center-box");
       const centerTotalEl = document.getElementById("category-chart-center-total");
       const legendEl = document.getElementById("category-chart-legend");
 
-      if (centerTotalEl) centerTotalEl.textContent = `¥${totalExp.toLocaleString()}`;
+      if (centerTotalEl) centerTotalEl.textContent = `¥${totalAmt.toLocaleString()}`;
       if (catChartInstance) catChartInstance.destroy();
 
-      if (totalExp <= 0 || activeCats.length === 0) {
+      if (totalAmt <= 0 || activeCats.length === 0) {
         emptyEl.classList.remove("hidden");
+        if (centerBox) centerBox.classList.add("hidden");
         if (legendEl) legendEl.innerHTML = "";
         return;
       }
       emptyEl.classList.add("hidden");
+      if (centerBox) centerBox.classList.remove("hidden");
 
       catChartInstance = new Chart(canvas, {
         type: "doughnut",
@@ -3649,24 +3730,28 @@
           datasets: [{
             data: activeCats.map(c => catTotals[c.id]),
             backgroundColor: activeCats.map(c => colorMap[c.id]),
-            borderWidth: 2,
+            borderWidth: 1.5,
             borderColor: "#ffffff"
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: "66%",
-          plugins: { legend: { display: false } }
-        }
+          cutout: "54%",
+          plugins: {
+            legend: { display: false },
+            tooltip: { enabled: false }
+          }
+        },
+        plugins: [doughnutSliceLabelPlugin]
       });
 
-      // タップしなくても一目でわかる色付き凡例を生成
+      // 下部にも色付き凡例を生成（極細スライス確認・中項目ジャンプ用）
       if (legendEl) {
         legendEl.innerHTML = "";
         activeCats.forEach(c => {
           const val = catTotals[c.id];
-          const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
+          const pct = totalAmt > 0 ? Math.round((val / totalAmt) * 100) : 0;
           const chip = document.createElement("button");
           chip.type = "button";
           chip.onclick = () => openDrilldown(c.id);
@@ -3683,7 +3768,7 @@
       }
     }
 
-    function renderCategoryRanking(activeSorted, catTotals, totalExp, colorMap) {
+    function renderCategoryRanking(activeSorted, catTotals, totalAmt, colorMap) {
       const list = document.getElementById("category-ranking-list");
       list.innerHTML = "";
 
@@ -3693,7 +3778,7 @@
       }
       activeSorted.forEach(c => {
         const val = catTotals[c.id];
-        const pct = totalExp > 0 ? Math.round((val / totalExp) * 100) : 0;
+        const pct = totalAmt > 0 ? Math.round((val / totalAmt) * 100) : 0;
         const sliceColor = colorMap[c.id] || "#0f766e";
         const row = document.createElement("div");
         row.className = "space-y-1 p-2 rounded-xl hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition border border-transparent hover:border-slate-200";
@@ -3730,7 +3815,7 @@
       if (drilldownChartInstance) drilldownChartInstance.destroy();
     }
 
-    // 中項目タップで該当明細へジャンプ（詳細検索パネルは閉じたまま、コンパクトバーだけ表示）
+    // 中項目タップで該当明細へジャンプ
     function jumpToSubCategoryHistory(catId, subCatId) {
       const cycle = getCycleRange(viewingDate, appConfig);
       const isYear = analyticsSubTab === "year";
@@ -3741,7 +3826,7 @@
 
       switchTab("history");
 
-      document.getElementById("search-type").value = "expense";
+      document.getElementById("search-type").value = analyticsType;
       document.getElementById("search-scope").value = "always";
       document.getElementById("search-date-from").value = dateFrom;
       document.getElementById("search-date-to").value = dateTo;
@@ -3757,14 +3842,13 @@
       onSearchParentCatChange();
       document.getElementById("search-cat-sub").value = subCatId;
 
-      // 詳細検索パネルは普段通り非表示にしてスッキリ見せる
       toggleSearchPanel(false);
     }
 
     function renderDrilldownAnalytics() {
       if (!currentDrilldownCatId) return;
       updateAnalyticsTodayButton();
-      const parent = getCategoryObj(currentDrilldownCatId, "expense");
+      const parent = getCategoryObj(currentDrilldownCatId, analyticsType);
       const cycle = getCycleRange(viewingDate, appConfig);
       const isYear = analyticsSubTab === "year";
       const year = viewingDate.getFullYear();
@@ -3778,7 +3862,7 @@
 
       let parentTotal = 0;
       records.forEach(r => {
-        if (!r.date || r.type !== "expense") return;
+        if (!r.date || r.type !== analyticsType) return;
         if (!isYear) {
           const rDate = parseLocalDate(r.date);
           if (rDate < cycle.startDate || rDate > cycle.endDate) return;
@@ -3812,23 +3896,26 @@
       drilldownChartInstance = new Chart(canvas, {
         type: "doughnut",
         data: {
-          labels: activeSubs.length > 0 ? activeSubs.map(s => s.name) : ["支出なし"],
+          labels: activeSubs.length > 0 ? activeSubs.map(s => s.name) : ["データなし"],
           datasets: [{
             data: activeSubs.length > 0 ? activeSubs.map(s => subTotals[s.id]) : [1],
             backgroundColor: activeSubs.length > 0 ? activeSubs.map(s => subColorMap[s.id]) : ["#e2e8f0"],
-            borderWidth: 2,
+            borderWidth: 1.5,
             borderColor: "#ffffff"
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: "66%",
-          plugins: { legend: { display: false } }
-        }
+          cutout: "54%",
+          plugins: {
+            legend: { display: false },
+            tooltip: { enabled: false }
+          }
+        },
+        plugins: [doughnutSliceLabelPlugin]
       });
 
-      // 中項目の色付き凡例
       const ddLegendEl = document.getElementById("drilldown-chart-legend");
       if (ddLegendEl) {
         ddLegendEl.innerHTML = "";
@@ -3883,7 +3970,7 @@
         }
         listContainer.appendChild(row);
       });
-    }
+    }  
   
     function renderYearlyBarChart(expData, incData) {
       const canvas = document.getElementById("yearlyChart");
